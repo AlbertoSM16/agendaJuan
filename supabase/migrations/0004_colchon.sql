@@ -2,14 +2,14 @@
 -- y concepto "Colchón emergencia" dentro de Ahorro (repone el colchón).
 -- Ejecutar en Supabase > SQL Editor después de 0003.
 
-insert into categorias (nombre, tipo, presupuesto_pct, orden)
+insert into public.categorias (nombre, tipo, presupuesto_pct, orden)
 values ('Imprevistos', 'gasto', null, 5)
 on conflict (nombre) do nothing;
 
-insert into conceptos (nombre, categoria_id)
-select 'Imprevistos', id from categorias where nombre = 'Imprevistos'
+insert into public.conceptos (nombre, categoria_id)
+select 'Imprevistos', id from public.categorias where nombre = 'Imprevistos'
 on conflict (categoria_id, nombre) do nothing;
 
-insert into conceptos (nombre, categoria_id)
-select 'Colchón emergencia', id from categorias where nombre = 'Ahorro'
+insert into public.conceptos (nombre, categoria_id)
+select 'Colchón emergencia', id from public.categorias where nombre = 'Ahorro'
 on conflict (categoria_id, nombre) do nothing;

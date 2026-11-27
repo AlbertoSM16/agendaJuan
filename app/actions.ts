@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { formatNum } from "@/lib/format";
 import { CATEGORIAS_VEHICULO, COMBUSTIBLES, type Combustible } from "@/lib/types";
 
 export type ActionState = { ok: boolean; error?: string; ts?: number };
@@ -190,7 +191,7 @@ export async function saveRepostaje(_: ActionState, form: FormData): Promise<Act
     consumo: r.distancia && r.distancia > 0 ? (r.litros * 100) / r.distancia : null,
   };
   const sb = await createClient();
-  const mov = await movimientoDeRepostaje(sb, { fecha: row.fecha, coste, combustible: row.combustible });
+  const mov = await movimientoDeRepostaje(sb, row);
   if ("error" in mov) return { ok: false, error: mov.error };
   return run(async (s) => {
     if (id) {
@@ -215,21 +216,28 @@ export async function deleteRepostaje(id: string): Promise<ActionState> {
   });
 }
 
-/** Movimiento de gasto en el concepto "Transporte" con el coste del repostaje */
+/** Movimiento de gasto en "Transporte" con el coste del repostaje.
+ *  Comentario: «GLP · Dacia · 46,69 L a 0,948 €/L» */
 async function movimientoDeRepostaje(
   sb: Awaited<ReturnType<typeof createClient>>,
-  r: { fecha: string; coste: number; combustible: Combustible },
+  r: { fecha: string; coste: number; combustible: Combustible; vehiculo_id: string; litros: number; precio_litro: number },
 ) {
-  const { data: c } = await sb.from("conceptos").select("id, categoria_id, categorias(tipo)").eq("nombre", "Transporte").limit(1).maybeSingle();
+  const [{ data: c }, { data: v }] = await Promise.all([
+    sb.from("conceptos").select("id, categoria_id, categorias(tipo)").eq("nombre", "Transporte").limit(1).maybeSingle(),
+    sb.from("vehiculos").select("nombre").eq("id", r.vehiculo_id).maybeSingle(),
+  ]);
   if (!c) return { error: "No existe el concepto Transporte" } as const;
+  const comentario = [COMBUSTIBLES[r.combustible], v?.nombre, `${formatNum(r.litros, 2)} L a ${formatNum(r.precio_litro, 3)} €/L`]
+    .filter(Boolean)
+    .join(" · ");
   return {
     row: {
       fecha: r.fecha,
       tipo: (c.categorias as unknown as { tipo: string }).tipo,
       categoria_id: c.categoria_id,
       concepto_id: c.id,
-      cantidad: r.coste,
-      comentario: COMBUSTIBLES[r.combustible],
+      cantidad: Math.round(r.coste * 100) / 100,
+      comentario,
     },
   } as const;
 }
