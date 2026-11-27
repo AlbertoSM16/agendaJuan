@@ -49,3 +49,15 @@ export type GastoVehiculo = {
   concepto: string;
   coste: number;
 };
+
+/** Gasto fijo: se convierte en movimiento el día `dia` de cada mes (`generar_recurrentes`) */
+export type Recurrente = {
+  id: string;
+  concepto_id: string;
+  cantidad: number;
+  dia: number;
+  comentario: string | null;
+  activo: boolean;
+  desde: string;
+  ultima_fecha: string | null;
+};

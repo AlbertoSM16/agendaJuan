@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { nextMonth } from "@/lib/format";
-import type { Categoria, Concepto, GastoVehiculo, Movimiento, Repostaje, Vehiculo } from "@/lib/types";
+import type { Categoria, Concepto, GastoVehiculo, Movimiento, Recurrente, Repostaje, Vehiculo } from "@/lib/types";
 
 function check<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
@@ -74,4 +74,18 @@ export async function getGastosVehiculo(filtro: { vehiculoId?: string; anio?: nu
   if (filtro.vehiculoId) qy = qy.eq("vehiculo_id", filtro.vehiculoId);
   if (filtro.anio) qy = qy.eq("anio", filtro.anio);
   return check<GastoVehiculo[]>(await qy);
+}
+
+export async function getRecurrentes() {
+  const sb = await createClient();
+  return check<Recurrente[]>(
+    await sb.from("recurrentes").select("id,concepto_id,cantidad,dia,comentario,activo,desde,ultima_fecha").order("dia").order("created_at"),
+  );
+}
+
+/** Crea los movimientos de gastos fijos que ya tocan (idempotente; lo llama también el cron). */
+export async function generarRecurrentes() {
+  const sb = await createClient();
+  const { error } = await sb.rpc("generar_recurrentes");
+  if (error) console.error("[generar_recurrentes]", error.message);
 }

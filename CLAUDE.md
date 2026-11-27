@@ -33,7 +33,7 @@ app/
   (app)/anual/               ingresos vs gastos por mes + matriz concepto × mes
   (app)/vehiculos/           resumen anual por coche (coste, €/km, consumo)
   (app)/vehiculos/[id]/      repostajes, gráficas de consumo/precio, gastos de taller
-  (app)/ajustes/             categorías, conceptos, % presupuesto, vehículos
+  (app)/ajustes/             categorías, conceptos, % presupuesto, gastos fijos, vehículos
   actions.ts                 TODAS las escrituras (Server Actions + zod)
   api/keepalive/route.ts     GET para el cron (rpc `keepalive`, protegido con CRON_SECRET)
 lib/
@@ -51,6 +51,7 @@ components/
   gastos-vehiculo-list.tsx, month-select.tsx (PeriodSelect), charts.tsx (Donut, Bars, Lines), nav.tsx
 middleware.ts                exige sesión en todo salvo /login y /api/keepalive
 supabase/migrations/0001_init.sql   esquema completo (se ejecuta a mano en el SQL Editor)
+supabase/migrations/0002_recurrentes.sql   gastos fijos + generar_recurrentes()
 scripts/import-excel.ts      importador de los Excel → SQL
 ```
 
@@ -73,7 +74,8 @@ Si cambias el esquema: edita/añade una migración en `supabase/migrations/`, ac
 
 ## Reglas de negocio importantes
 - **Movimientos:** `tipo` y `categoria_id` se **derivan del concepto** en `saveMovimiento` (el formulario solo envía `concepto_id`). Si un concepto cambia de categoría, `saveConcepto` actualiza sus movimientos.
-- **Dashboard del mes** (`resumenMes`): presupuesto de cada categoría = `ingresos_del_mes × presupuesto_pct / 100`. "Gastos" incluye Ahorro e Inversión; `CATEGORIAS_AHORRO = ["Ahorro","Inversión"]` se suman aparte como "Ahorro + inversión". Saldo = ingresos − gastos.
+- **Dashboard del mes** (`resumenMes`): presupuesto de cada categoría = `ingresos_del_mes × presupuesto_pct / 100`. Ahorro e Inversión (`CATEGORIAS_AHORRO`) son categorías de tipo `gasto` pero **no cuentan como gasto**: `totales()` en `lib/finanzas.ts` devuelve `gastos` sin ellas y `ahorro` aparte ("Ahorro + inversión"). Saldo = ingresos − gastos (sin ahorro). Siguen apareciendo en la tabla de presupuesto. (Esto difiere del Excel, que las sumaba a gastos.)
+- **Gastos fijos** (`recurrentes`, migración `0002`): concepto, cantidad, `dia` del mes (si el mes es más corto, el último día), `desde`, `activo`, `ultima_fecha`. La función SQL `generar_recurrentes()` (`security definer`, ejecutable por `anon`) inserta los movimientos pendientes hasta hoy (hora de Madrid) y avanza `ultima_fecha`, así que borrar un movimiento generado no lo recrea. Se llama desde el cron `/api/keepalive`, al cargar el dashboard (`generarRecurrentes` en `lib/data.ts`) y al guardar un gasto fijo. Se gestionan en Ajustes.
 - **Repostajes** (`saveRepostaje`): se acepta coste **o** precio/litro; el que falte se calcula. `consumo = litros × 100 / distancia` si distancia > 0. En el diálogo, la distancia se autocalcula a partir del último `km_odometro` del mismo combustible (`ultimosKm`).
 - **Consumo medio** = media de los consumos de cada repostaje (igual que el Excel), no litros totales / km totales. Precio medio = media de `precio_litro`.
 - **Coste por km** del vehículo = (combustible + otros gastos) / distancia.

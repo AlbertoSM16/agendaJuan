@@ -1,10 +1,11 @@
 "use client";
 
 import { Pencil, Plus } from "lucide-react";
-import { saveCategoria, saveConcepto } from "@/app/actions";
+import { saveCategoria, saveConcepto, saveRecurrente } from "@/app/actions";
 import { FormDialog } from "@/components/form-dialog";
 import { btn, cx, Field, inputCls } from "@/components/ui";
-import type { Categoria, Concepto } from "@/lib/types";
+import { todayISO } from "@/lib/format";
+import type { Categoria, Concepto, Recurrente } from "@/lib/types";
 
 function trig(edit: boolean, label: string) {
   // eslint-disable-next-line react/display-name
@@ -52,6 +53,41 @@ export function ConceptoDialog({ categorias, concepto, categoriaId }: { categori
           {categorias.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
         </select>
       </Field>
+    </FormDialog>
+  );
+}
+
+export function RecurrenteDialog({ categorias, conceptos, recurrente }: { categorias: Categoria[]; conceptos: Concepto[]; recurrente?: Recurrente }) {
+  const r = recurrente;
+  return (
+    <FormDialog title={r ? "Editar gasto fijo" : "Nuevo gasto fijo"} action={saveRecurrente} trigger={trig(!!r, "Gasto fijo")}>
+      <input type="hidden" name="id" value={r?.id ?? ""} />
+      <Field label="Concepto">
+        <select name="concepto_id" required defaultValue={r?.concepto_id ?? ""} className={inputCls}>
+          <option value="" disabled>Elige un concepto…</option>
+          {categorias.map((c) => (
+            <optgroup key={c.id} label={c.nombre}>
+              {conceptos.filter((co) => co.categoria_id === c.id).map((co) => <option key={co.id} value={co.id}>{co.nombre}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </Field>
+      <div className="grid grid-cols-3 gap-3">
+        <Field label="Cantidad (€)">
+          <input name="cantidad" required inputMode="decimal" defaultValue={r?.cantidad ?? ""} className={cx(inputCls, "tnum")} />
+        </Field>
+        <Field label="Día del mes">
+          <input name="dia" type="number" min={1} max={31} required defaultValue={r?.dia ?? 1} className={cx(inputCls, "tnum")} />
+        </Field>
+        <Field label="Desde">
+          <input name="desde" type="date" required defaultValue={r?.desde ?? todayISO()} className={inputCls} />
+        </Field>
+      </div>
+      <Field label="Comentario"><input name="comentario" defaultValue={r?.comentario ?? ""} className={inputCls} /></Field>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="activo" defaultChecked={r?.activo ?? true} /> Activo
+      </label>
+      <p className="text-xs text-muted">Se apunta solo como movimiento ese día de cada mes (el último día si el mes es más corto).</p>
     </FormDialog>
   );
 }

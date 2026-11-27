@@ -1,21 +1,23 @@
-import { deleteCategoria, deleteConcepto } from "@/app/actions";
-import { CategoriaDialog, ConceptoDialog } from "@/components/ajustes-dialogs";
+import { deleteCategoria, deleteConcepto, deleteRecurrente } from "@/app/actions";
+import { CategoriaDialog, ConceptoDialog, RecurrenteDialog } from "@/components/ajustes-dialogs";
 import { DeleteButton } from "@/components/form-dialog";
-import { Card, CardTitle, catColor, PageHeader } from "@/components/ui";
+import { Card, CardTitle, catColor, cx, Empty, PageHeader } from "@/components/ui";
 import { VehiculoDialog } from "@/components/vehiculo-dialogs";
-import { getCatalogo, getVehiculos } from "@/lib/data";
-import { formatPct, sum } from "@/lib/format";
+import { getCatalogo, getRecurrentes, getVehiculos } from "@/lib/data";
+import { formatEUR, formatFecha, formatPct, sum } from "@/lib/format";
 import { COMBUSTIBLES } from "@/lib/types";
 
 export const metadata = { title: "Ajustes" };
 
 export default async function AjustesPage() {
-  const [{ categorias, conceptos }, vehiculos] = await Promise.all([getCatalogo(), getVehiculos()]);
+  const [{ categorias, conceptos }, vehiculos, recurrentes] = await Promise.all([getCatalogo(), getVehiculos(), getRecurrentes()]);
+  const conById = new Map(conceptos.map((c) => [c.id, c]));
+  const catById = new Map(categorias.map((c) => [c.id, c]));
   const totalPct = sum(categorias.filter((c) => c.tipo === "gasto").map((c) => c.presupuesto_pct ?? 0));
 
   return (
     <>
-      <PageHeader title="Ajustes" subtitle="Categorías, conceptos, presupuesto y vehículos" />
+      <PageHeader title="Ajustes" subtitle="Categorías, conceptos, presupuesto, gastos fijos y vehículos" />
 
       <Card>
         <CardTitle action={<div className="flex gap-2"><ConceptoDialog categorias={categorias} /><CategoriaDialog /></div>}>
@@ -52,6 +54,35 @@ export default async function AjustesPage() {
             </div>
           ))}
         </div>
+      </Card>
+
+      <Card className="mt-3">
+        <CardTitle action={<RecurrenteDialog categorias={categorias} conceptos={conceptos} />}>Gastos fijos mensuales</CardTitle>
+        {recurrentes.length ? (
+          <ul className="divide-y divide-border/60 text-sm">
+            {recurrentes.map((r) => {
+              const co = conById.get(r.concepto_id);
+              return (
+                <li key={r.id} className={cx("flex items-center gap-3 py-2", !r.activo && "opacity-50")}>
+                  <span className="tnum w-14 text-muted">Día {r.dia}</span>
+                  <span className="flex-1">
+                    <span className="font-medium">{co?.nombre ?? "—"}</span>
+                    {r.comentario && <span className="text-muted"> · {r.comentario}</span>}
+                    <span className="block text-xs text-muted">
+                      {catById.get(co?.categoria_id ?? "")?.nombre}
+                      {r.ultima_fecha ? ` · último: ${formatFecha(r.ultima_fecha)}` : ` · desde ${formatFecha(r.desde)}`}
+                    </span>
+                  </span>
+                  <span className="tnum font-medium">{formatEUR(r.cantidad)}</span>
+                  <RecurrenteDialog categorias={categorias} conceptos={conceptos} recurrente={r} />
+                  <DeleteButton action={deleteRecurrente.bind(null, r.id)} label={`el gasto fijo ${co?.nombre ?? ""}`} />
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <Empty>Sin gastos fijos.</Empty>
+        )}
       </Card>
 
       <Card className="mt-3">

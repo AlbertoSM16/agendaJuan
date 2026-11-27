@@ -2,7 +2,8 @@ import { MovimientoDialog } from "@/components/movimiento-dialog";
 import { MovimientosTable } from "@/components/movimientos-table";
 import { btn, Card, cx, Field, inputCls, PageHeader, Stat } from "@/components/ui";
 import { getCatalogo, getMovimientos } from "@/lib/data";
-import { currentMonth, formatEUR, nextMonth, sum } from "@/lib/format";
+import { totales } from "@/lib/finanzas";
+import { currentMonth, formatEUR, nextMonth } from "@/lib/format";
 
 export const metadata = { title: "Movimientos" };
 
@@ -23,8 +24,7 @@ export default async function MovimientosPage({ searchParams }: { searchParams: 
       (!sp.categoria || m.categoria_id === sp.categoria) &&
       (!q || (m.comentario ?? "").toLowerCase().includes(q) || (conName.get(m.concepto_id) ?? "").includes(q)),
   );
-  const ingresos = sum(movs.filter((m) => m.tipo === "ingreso").map((m) => m.cantidad));
-  const gastos = sum(movs.filter((m) => m.tipo === "gasto").map((m) => m.cantidad));
+  const { ingresos, gastos, ahorro } = totales(movs, categorias);
 
   return (
     <>
@@ -64,9 +64,10 @@ export default async function MovimientosPage({ searchParams }: { searchParams: 
         </form>
       </Card>
 
-      <div className="mb-3 grid grid-cols-3 gap-3">
+      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Ingresos" value={formatEUR(ingresos)} tone="pos" />
-        <Stat label="Gastos" value={formatEUR(gastos)} />
+        <Stat label="Gastos" value={formatEUR(gastos)} hint="Sin ahorro ni inversión" />
+        <Stat label="Ahorro + inversión" value={formatEUR(ahorro)} />
         <Stat label="Registros" value={movs.length} />
       </div>
 

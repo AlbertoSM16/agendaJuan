@@ -122,6 +122,30 @@ export async function deleteConcepto(id: string): Promise<ActionState> {
   return run((s) => s.from("conceptos").delete().eq("id", uuid.parse(id)));
 }
 
+// ───────────── Gastos fijos ─────────────
+const recSchema = z.object({
+  id: uuid.optional().or(z.literal("")),
+  concepto_id: uuid,
+  cantidad: decimal.refine((n) => n >= 0, "La cantidad no puede ser negativa"),
+  dia: z.coerce.number().int().min(1, "Día entre 1 y 31").max(31, "Día entre 1 y 31"),
+  comentario: optText,
+  desde: fecha,
+  activo: z.preprocess((v) => v === "on", z.boolean()),
+});
+export async function saveRecurrente(_: ActionState, form: FormData): Promise<ActionState> {
+  const p = parse(recSchema, form);
+  if ("error" in p) return { ok: false, error: p.error };
+  const { id, ...row } = p.data;
+  return run(async (s) => {
+    const res = id ? await s.from("recurrentes").update(row).eq("id", id) : await s.from("recurrentes").insert(row);
+    if (!res.error) await s.rpc("generar_recurrentes"); // por si ya toca alguno
+    return res;
+  });
+}
+export async function deleteRecurrente(id: string): Promise<ActionState> {
+  return run((s) => s.from("recurrentes").delete().eq("id", uuid.parse(id)));
+}
+
 // ───────────── Vehículos ─────────────
 const vehSchema = z.object({
   id: uuid.optional().or(z.literal("")),

@@ -3,16 +3,19 @@ import { PeriodSelect } from "@/components/month-select";
 import { MovimientoDialog } from "@/components/movimiento-dialog";
 import { MovimientosTable } from "@/components/movimientos-table";
 import { Card, CardTitle, catColor, cx, Empty, Meter, PageHeader, Stat } from "@/components/ui";
-import { getCatalogo, getMesesConDatos, getMovimientosMes } from "@/lib/data";
-import { CATEGORIAS_AHORRO, monthOptions, resumenMes } from "@/lib/finanzas";
+import { generarRecurrentes, getCatalogo, getMesesConDatos, getMovimientosMes } from "@/lib/data";
+import { monthOptions, resumenMes } from "@/lib/finanzas";
 import { currentMonth, formatEUR, formatMes, formatPct, sum, todayISO } from "@/lib/format";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const { mes: mesParam } = await searchParams;
   const mes = /^\d{4}-\d{2}$/.test(mesParam ?? "") ? mesParam! : currentMonth();
+  await generarRecurrentes(); // gastos fijos que ya tocan (por si el cron no ha pasado)
   const [{ categorias, conceptos }, rango, movs] = await Promise.all([getCatalogo(), getMesesConDatos(), getMovimientosMes(mes)]);
   const r = resumenMes(movs, categorias, conceptos);
-  const ahorro = sum(r.porGasto.filter((c) => CATEGORIAS_AHORRO.includes(c.categoria.nombre)).map((c) => c.real));
+  const ahorro = r.ahorro;
+  const totalReal = sum(r.porGasto.map((c) => c.real));
+  const totalPresupuesto = sum(r.porGasto.map((c) => c.presupuesto ?? 0));
   const color = (nombre: string) => catColor(nombre, categorias.findIndex((c) => c.nombre === nombre));
   const defaultFecha = mes === currentMonth() ? todayISO() : `${mes}-01`;
 
@@ -25,7 +28,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Ingresos" value={formatEUR(r.ingresos)} tone="pos" />
-        <Stat label="Gastos" value={formatEUR(r.gastos)} hint="Incluye ahorro e inversión" />
+        <Stat label="Gastos" value={formatEUR(r.gastos)} hint="Sin ahorro ni inversión" />
         <Stat label="Saldo" value={formatEUR(r.saldo)} tone={r.saldo >= 0 ? "accent" : "neg"} hint="Ingresos − gastos" />
         <Stat
           label="Ahorro + inversión"
@@ -104,9 +107,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <tr className="border-t border-border font-semibold">
                   <td className="px-4 pt-2 sm:px-5">Total</td>
                   <td />
-                  <td className="tnum pt-2 text-right">{formatEUR(sum(r.porGasto.map((c) => c.presupuesto ?? 0)))}</td>
-                  <td className="tnum pt-2 text-right">{formatEUR(r.gastos)}</td>
-                  <td className={cx("tnum px-4 pt-2 text-right sm:px-5", r.saldo >= 0 ? "text-pos" : "text-neg")}>{formatEUR(r.saldo)}</td>
+                  <td className="tnum pt-2 text-right">{formatEUR(totalPresupuesto)}</td>
+                  <td className="tnum pt-2 text-right">{formatEUR(totalReal)}</td>
+                  <td className={cx("tnum px-4 pt-2 text-right sm:px-5", totalPresupuesto - totalReal >= 0 ? "text-pos" : "text-neg")}>
+                    {formatEUR(totalPresupuesto - totalReal)}
+                  </td>
                 </tr>
               </tbody>
             </table>
