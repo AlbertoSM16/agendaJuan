@@ -115,3 +115,12 @@ end $$;
 create or replace function public.keepalive() returns int
 language sql security definer set search_path = public as $$ select 1 $$;
 grant execute on function public.keepalive() to anon;
+grant usage on schema public to authenticated;
+
+grant select, insert, update, delete
+  on categorias, conceptos, movimientos, vehiculos, repostajes, gastos_vehiculo
+  to authenticated;
+
+grant select on v_resumen_mes, v_vehiculo_anual to authenticated;
+
+grant usage, select on all sequences in schema public to authenticated;
