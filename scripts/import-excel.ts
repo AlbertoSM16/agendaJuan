@@ -7,7 +7,7 @@
  * El seed vacía las tablas antes de insertar, así que puede repetirse.
  */
 import { randomUUID } from "node:crypto";
-import { writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import * as XLSX from "xlsx";
 
@@ -192,6 +192,12 @@ for (const g of gastos)
   );
 
 sql.push("commit;");
+
+// El truncate (cascade) también vacía `recurrentes` y quita la categoría Imprevistos:
+// se re-aplican las migraciones posteriores a 0001 (son idempotentes) para recuperarlos.
+const migDir = path.resolve("supabase/migrations");
+for (const f of readdirSync(migDir).filter((f) => f.endsWith(".sql") && !f.startsWith("0001")).sort())
+  sql.push(`\n-- ───── re-aplica ${f} ─────`, readFileSync(path.join(migDir, f), "utf8"));
 
 const out = path.resolve("supabase/seed.local.sql");
 mkdirSync(path.dirname(out), { recursive: true });
