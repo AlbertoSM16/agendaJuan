@@ -37,6 +37,7 @@ export type Repostaje = {
   distancia: number | null;
   consumo: number | null;
   comentario: string | null;
+  movimiento_id: string | null; // movimiento en "Transporte" generado al crearlo
 };
 
 export const CATEGORIAS_VEHICULO = ["Combustible", "Seguro", "Impuestos", "Mantenimiento", "Cochera", "Otros"] as const;

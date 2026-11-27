@@ -66,7 +66,7 @@ export default async function MovimientosPage({ searchParams }: { searchParams: 
 
       <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Ingresos" value={formatEUR(ingresos)} tone="pos" />
-        <Stat label="Gastos" value={formatEUR(gastos)} hint="Sin ahorro ni inversión" />
+        <Stat label="Gastos" value={formatEUR(gastos)} hint="Sin ahorro, inversión ni imprevistos" />
         <Stat label="Ahorro + inversión" value={formatEUR(ahorro)} />
         <Stat label="Registros" value={movs.length} />
       </div>

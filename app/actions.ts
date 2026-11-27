@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { CATEGORIAS_VEHICULO } from "@/lib/types";
+import { CATEGORIAS_VEHICULO, COMBUSTIBLES, type Combustible } from "@/lib/types";
 
 export type ActionState = { ok: boolean; error?: string; ts?: number };
 
@@ -189,10 +189,49 @@ export async function saveRepostaje(_: ActionState, form: FormData): Promise<Act
     precio_litro: r.precio_litro ?? coste / r.litros,
     consumo: r.distancia && r.distancia > 0 ? (r.litros * 100) / r.distancia : null,
   };
-  return run((s) => (id ? s.from("repostajes").update(row).eq("id", id) : s.from("repostajes").insert(row)));
+  const sb = await createClient();
+  const mov = await movimientoDeRepostaje(sb, { fecha: row.fecha, coste, combustible: row.combustible });
+  if ("error" in mov) return { ok: false, error: mov.error };
+  return run(async (s) => {
+    if (id) {
+      const res = await s.from("repostajes").update(row).eq("id", id).select("movimiento_id").single();
+      // solo los repostajes creados desde la app tienen movimiento enlazado
+      if (!res.error && res.data?.movimiento_id) return s.from("movimientos").update(mov.row).eq("id", res.data.movimiento_id);
+      return res;
+    }
+    const m = await s.from("movimientos").insert(mov.row).select("id").single();
+    if (m.error) return m;
+    const res = await s.from("repostajes").insert({ ...row, movimiento_id: m.data.id });
+    if (res.error) await s.from("movimientos").delete().eq("id", m.data.id);
+    return res;
+  });
 }
 export async function deleteRepostaje(id: string): Promise<ActionState> {
-  return run((s) => s.from("repostajes").delete().eq("id", uuid.parse(id)));
+  return run(async (s) => {
+    const { data } = await s.from("repostajes").select("movimiento_id").eq("id", uuid.parse(id)).maybeSingle();
+    const res = await s.from("repostajes").delete().eq("id", id);
+    if (!res.error && data?.movimiento_id) return s.from("movimientos").delete().eq("id", data.movimiento_id);
+    return res;
+  });
+}
+
+/** Movimiento de gasto en el concepto "Transporte" con el coste del repostaje */
+async function movimientoDeRepostaje(
+  sb: Awaited<ReturnType<typeof createClient>>,
+  r: { fecha: string; coste: number; combustible: Combustible },
+) {
+  const { data: c } = await sb.from("conceptos").select("id, categoria_id, categorias(tipo)").eq("nombre", "Transporte").limit(1).maybeSingle();
+  if (!c) return { error: "No existe el concepto Transporte" } as const;
+  return {
+    row: {
+      fecha: r.fecha,
+      tipo: (c.categorias as unknown as { tipo: string }).tipo,
+      categoria_id: c.categoria_id,
+      concepto_id: c.id,
+      cantidad: r.coste,
+      comentario: COMBUSTIBLES[r.combustible],
+    },
+  } as const;
 }
 
 const gastoVehSchema = z.object({

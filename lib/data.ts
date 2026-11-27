@@ -55,7 +55,7 @@ export async function getRepostajes(filtro: { vehiculoId?: string; anio?: number
   const sb = await createClient();
   let qy = sb
     .from("repostajes")
-    .select("id,vehiculo_id,fecha,combustible,coste,litros,precio_litro,km_odometro,distancia,consumo,comentario")
+    .select("id,vehiculo_id,fecha,combustible,coste,litros,precio_litro,km_odometro,distancia,consumo,comentario,movimiento_id")
     .order("fecha", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(5000);
@@ -88,4 +88,22 @@ export async function generarRecurrentes() {
   const sb = await createClient();
   const { error } = await sb.rpc("generar_recurrentes");
   if (error) console.error("[generar_recurrentes]", error.message);
+}
+
+/** Movimientos que mueven el colchón de emergencia hasta el mes `hasta` ("YYYY-MM", exclusivo) */
+export async function getMovimientosColchon(categoriaIds: string[], conceptoIds: string[], hasta: string) {
+  if (!categoriaIds.length && !conceptoIds.length) return [];
+  const sb = await createClient();
+  const filtros = [
+    categoriaIds.length && `categoria_id.in.(${categoriaIds.join(",")})`,
+    conceptoIds.length && `concepto_id.in.(${conceptoIds.join(",")})`,
+  ].filter(Boolean);
+  return check<Movimiento[]>(
+    await sb
+      .from("movimientos")
+      .select("id,fecha,tipo,categoria_id,concepto_id,cantidad,comentario")
+      .or(filtros.join(","))
+      .lt("fecha", `${hasta}-01`)
+      .limit(5000),
+  );
 }

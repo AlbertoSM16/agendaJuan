@@ -52,6 +52,8 @@ components/
 middleware.ts                exige sesión en todo salvo /login y /api/keepalive
 supabase/migrations/0001_init.sql   esquema completo (se ejecuta a mano en el SQL Editor)
 supabase/migrations/0002_recurrentes.sql   gastos fijos + generar_recurrentes()
+supabase/migrations/0003_repostaje_movimiento.sql   repostajes.movimiento_id
+supabase/migrations/0004_colchon.sql   categoría Imprevistos + concepto "Colchón emergencia" (Ahorro)
 scripts/import-excel.ts      importador de los Excel → SQL
 ```
 
@@ -75,8 +77,9 @@ Si cambias el esquema: edita/añade una migración en `supabase/migrations/`, ac
 ## Reglas de negocio importantes
 - **Movimientos:** `tipo` y `categoria_id` se **derivan del concepto** en `saveMovimiento` (el formulario solo envía `concepto_id`). Si un concepto cambia de categoría, `saveConcepto` actualiza sus movimientos.
 - **Dashboard del mes** (`resumenMes`): presupuesto de cada categoría = `ingresos_del_mes × presupuesto_pct / 100`. Ahorro e Inversión (`CATEGORIAS_AHORRO`) son categorías de tipo `gasto` pero **no cuentan como gasto**: `totales()` en `lib/finanzas.ts` devuelve `gastos` sin ellas y `ahorro` aparte ("Ahorro + inversión"). Saldo = ingresos − gastos (sin ahorro). Siguen apareciendo en la tabla de presupuesto. (Esto difiere del Excel, que las sumaba a gastos.)
+- **Colchón de emergencia** (`COLCHON_EMERGENCIA = 10000` en `lib/finanzas.ts`): restante = inicial − movimientos de la categoría **Imprevistos** + movimientos del concepto **"Colchón emergencia"** (dentro de Ahorro), acumulado hasta el mes que se ve (`colchon()` + `getMovimientosColchon`). Los imprevistos **no cuentan como gasto** del mes ni en el saldo (`totales().imprevistos` aparte); la reposición cuenta como ahorro.
 - **Gastos fijos** (`recurrentes`, migración `0002`): concepto, cantidad, `dia` del mes (si el mes es más corto, el último día), `desde`, `activo`, `ultima_fecha`. La función SQL `generar_recurrentes()` (`security definer`, ejecutable por `anon`) inserta los movimientos pendientes hasta hoy (hora de Madrid) y avanza `ultima_fecha`, así que borrar un movimiento generado no lo recrea. Se llama desde el cron `/api/keepalive`, al cargar el dashboard (`generarRecurrentes` en `lib/data.ts`) y al guardar un gasto fijo. Se gestionan en Ajustes.
-- **Repostajes** (`saveRepostaje`): se acepta coste **o** precio/litro; el que falte se calcula. `consumo = litros × 100 / distancia` si distancia > 0. En el diálogo, la distancia se autocalcula a partir del último `km_odometro` del mismo combustible (`ultimosKm`).
+- **Repostajes** (`saveRepostaje`): se acepta coste **o** precio/litro; el que falte se calcula. `consumo = litros × 100 / distancia` si distancia > 0. En el diálogo, la distancia se autocalcula a partir del último `km_odometro` del mismo combustible (`ultimosKm`). Al **crear** un repostaje se crea también un movimiento de gasto en el concepto **Transporte** (cantidad = coste, comentario = `COMBUSTIBLES[combustible]`) enlazado por `repostajes.movimiento_id`; editar el repostaje actualiza ese movimiento y borrarlo lo borra. Los repostajes importados no tienen enlace (su movimiento ya estaba en el Excel de finanzas).
 - **Consumo medio** = media de los consumos de cada repostaje (igual que el Excel), no litros totales / km totales. Precio medio = media de `precio_litro`.
 - **Coste por km** del vehículo = (combustible + otros gastos) / distancia.
 - `saveGastoVehiculo`: si hay fecha, `anio` se toma de la fecha.

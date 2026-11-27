@@ -3,9 +3,9 @@ import { PeriodSelect } from "@/components/month-select";
 import { MovimientoDialog } from "@/components/movimiento-dialog";
 import { MovimientosTable } from "@/components/movimientos-table";
 import { Card, CardTitle, catColor, cx, Empty, Meter, PageHeader, Stat } from "@/components/ui";
-import { generarRecurrentes, getCatalogo, getMesesConDatos, getMovimientosMes } from "@/lib/data";
-import { monthOptions, resumenMes } from "@/lib/finanzas";
-import { currentMonth, formatEUR, formatMes, formatPct, sum, todayISO } from "@/lib/format";
+import { generarRecurrentes, getCatalogo, getMesesConDatos, getMovimientosColchon, getMovimientosMes } from "@/lib/data";
+import { colchon, idsImprevistos, idsReposicion, monthOptions, resumenMes } from "@/lib/finanzas";
+import { currentMonth, formatEUR, formatMes, formatPct, nextMonth, sum, todayISO } from "@/lib/format";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const { mes: mesParam } = await searchParams;
@@ -13,6 +13,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   await generarRecurrentes(); // gastos fijos que ya tocan (por si el cron no ha pasado)
   const [{ categorias, conceptos }, rango, movs] = await Promise.all([getCatalogo(), getMesesConDatos(), getMovimientosMes(mes)]);
   const r = resumenMes(movs, categorias, conceptos);
+  const movsColchon = await getMovimientosColchon([...idsImprevistos(categorias)], [...idsReposicion(conceptos)], nextMonth(mes));
+  const col = colchon(movsColchon, categorias, conceptos);
   const ahorro = r.ahorro;
   const totalReal = sum(r.porGasto.map((c) => c.real));
   const totalPresupuesto = sum(r.porGasto.map((c) => c.presupuesto ?? 0));
@@ -28,7 +30,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Ingresos" value={formatEUR(r.ingresos)} tone="pos" />
-        <Stat label="Gastos" value={formatEUR(r.gastos)} hint="Sin ahorro ni inversión" />
+        <Stat label="Gastos" value={formatEUR(r.gastos)} hint="Sin ahorro, inversión ni imprevistos" />
         <Stat label="Saldo" value={formatEUR(r.saldo)} tone={r.saldo >= 0 ? "accent" : "neg"} hint="Ingresos − gastos" />
         <Stat
           label="Ahorro + inversión"
@@ -36,6 +38,23 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           hint={r.ingresos ? `${formatPct((ahorro / r.ingresos) * 100)} de los ingresos` : undefined}
         />
       </div>
+
+      <Card className="mt-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <CardTitle>Colchón de emergencia</CardTitle>
+          <span className={cx("tnum text-xl font-semibold", col.restante < col.inicial ? "text-neg" : "text-pos")}>
+            {formatEUR(col.restante)} <span className="text-sm font-normal text-muted">de {formatEUR(col.inicial)}</span>
+          </span>
+        </div>
+        <div className="mt-2">
+          <Meter value={Math.max(0, col.restante)} max={col.inicial} color="var(--pos)" />
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          Imprevistos este mes: <b className="tnum">{formatEUR(r.imprevistos)}</b> · total imprevistos {formatEUR(col.imprevistos)}
+          {col.repuesto > 0 && <> · repuesto {formatEUR(col.repuesto)}</>}. Los imprevistos no cuentan como gasto del mes; para reponer usa el
+          concepto «Colchón emergencia» (Ahorro).
+        </p>
+      </Card>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-5">
         <Card className="lg:col-span-2">
